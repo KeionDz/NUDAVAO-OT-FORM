@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import {
-  COLUMNS, HEADER, HOURS, OTHERS_LABEL, PAGE, ROW_TOPS, ROWS_PER_PAGE,
-  SIGNATORIES, SIGNATURE_BOXES, type Box, type Slot,
+  COLUMNS, HEADER, HOURS, OTHERS_LABEL, PAGE, ROWS_PER_PAGE,
+  SIGNATORIES, SIGNATURE_BOXES, rowBaseline, type Box, type Slot,
 } from './formLayout';
 
 /**
@@ -73,7 +73,7 @@ export async function fillOtForm(template: Uint8Array | ArrayBuffer, data: FormD
 
     const rows = data.rows.slice(index * ROWS_PER_PAGE, (index + 1) * ROWS_PER_PAGE);
     rows.forEach((row, i) => {
-      const y = (ROW_TOPS[i] + ROW_TOPS[i + 1]) / 2 + 3;
+      const y = rowBaseline(i);
       put(row.date, { ...COLUMNS.date, y }, 8.5);
       put(row.day, { ...COLUMNS.day, y }, 8.5);
       put(row.time, { ...COLUMNS.time, y }, 8.5);

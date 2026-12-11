@@ -34,6 +34,11 @@ export const HEADER = {
 export const ROW_TOPS = [271.1, 285.1, 298.9, 312.9, 326.9, 340.7, 354.7, 368.5, 382.5, 396.5, 410.3, 424.1];
 export const ROWS_PER_PAGE = ROW_TOPS.length - 1;
 
+/** The baseline of row `i`'s text: a little below the middle of the row. */
+export function rowBaseline(i: number): number {
+  return (ROW_TOPS[i] + ROW_TOPS[i + 1]) / 2 + 3;
+}
+
 export const COLUMNS = {
   date: { x0: 42.0, x1: 124.8 },
   day: { x0: 125.2, x1: 207.9 },

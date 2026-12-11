@@ -13,7 +13,12 @@ Version 2026) and computes the hours, from your attendance.
    - the biometric **Transaction PDF** (Export → Transaction),
    - rows **pasted from your DTR sheet** in Excel,
    - **typed in** — create the days for a cutoff and type each time out (for
-     when all you have is a picture of the sheet).
+     when all you have is a picture of the sheet),
+   - a **filled OT form** this app made, signed or not — to correct it. Its
+     days come back into the table and are judged by the rules again (a late
+     Saturday ticked on the old form comes back unticked), and its details,
+     reason, period and date filed replace the ones on screen. Signatures are
+     not copied over: the old ones signed the old hours.
 3. **Overtime days** — every day, what the rule made of it, and a tick to put
    it on the form or leave it off. Dates, times and day types can be corrected
    here — click a date to change it (Enter to keep, Escape to undo).
@@ -50,7 +55,8 @@ The shift ends and the 1-hour threshold can be changed under *Overtime rules*.
 Checked against real cases (`npm run check:ot`): September 2026 from the
 biometric export → 7 days, **12 hrs and 47 mins**; November 1–14 2026 from the
 DTR sheet → 5 days, **6 hrs and 15 mins**; the filled example form → **31 hrs
-and 3 mins**.
+and 3 mins**; a filled November 16–26 form read back → 14 hrs and 19 mins as
+filed, **13 hrs and 4 mins** once its late Saturday is left off.
 
 ## Pasting from the DTR sheet
 
@@ -80,6 +86,6 @@ npm run build      # static bundle in dist/
 
 React 19 + TypeScript + Vite, plain CSS with the NU Davao design tokens
 shared with `../nu-room-booking`. `pdf-lib` fills the form; `pdfjs-dist`
-reads the biometric PDF. Both load only when needed.
+reads the biometric PDF and filled forms. Both load only when needed.
 
 Deploys as static files anywhere (Vercel, GitHub Pages). There is no server.

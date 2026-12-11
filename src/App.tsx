@@ -64,6 +64,10 @@ export default function App() {
   function load(loaded: Loaded) {
     setRecords(loaded.records);
     if (loaded.period) setPeriod(loaded.period);
+    // A filled form being corrected brings its own blanks: its reason and
+    // signatories, not whatever the last form had.
+    if (loaded.profile) setProfile((p) => ({ ...p, ...loaded.profile }));
+    if (loaded.dateFiled) setDateFiled(loaded.dateFiled);
   }
 
   /** A day moved or added outside the period stretches it, so it is never
@@ -147,7 +151,7 @@ export default function App() {
               signatures={signatures}
               nameMissing={attempted && !profile.name.trim()}
             />
-            <AttendanceCard onLoad={load} hasDays={records.length > 0} />
+            <AttendanceCard onLoad={load} hasDays={records.length > 0} settings={settings} />
             <DaysTable
               days={days}
               settings={settings}
