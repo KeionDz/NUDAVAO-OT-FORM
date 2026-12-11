@@ -6,19 +6,26 @@
  * 2026 DTR sheet. If either total moves, a rule changed — find out why before
  * touching the expected value.
  *
+ * A filled form read back (parseForm.ts) must give the same days, and judge
+ * them again: a late Saturday claimed on the old form comes back unticked.
+ *
  * Writes .check/sample.pdf, .check/continued.pdf and .check/signed.pdf to look at.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { buildFormData, EMPTY_PROFILE } from '../src/lib/buildForm';
 import { fillOtForm } from '../src/lib/fillForm';
 import {
   DEFAULT_SETTINGS, evaluate, evaluateAll, newId, totalsOf, type DayRecord,
 } from '../src/lib/overtime';
 import { parseBiometricItems, recordsFromPunches, type Punch } from '../src/lib/parseBiometric';
+import {
+  compareWithForm, placeText, readFilledForm, recordsFromForm, type PlacedText,
+} from '../src/lib/parseForm';
 import { parsePastedSheet } from '../src/lib/parsePaste';
-import { formatDuration, formatTime12, parseDate, parseTime } from '../src/lib/time';
+import { formatDuration, formatTime12, parseDate, parseDuration, parseTime } from '../src/lib/time';
 
 let failures = 0;
 function eq<T>(label: string, actual: T, expected: T) {
@@ -41,6 +48,10 @@ eq('duration 767', formatDuration(767), '12 hrs and 47 mins');
 eq('duration 60', formatDuration(60), '1 hr');
 eq('duration 61', formatDuration(61), '1 hr and 1 min');
 eq('duration 45', formatDuration(45), '45 mins');
+eq('read back 12 hrs and 47 mins', parseDuration('12 hrs and 47 mins'), 767);
+eq('read back 1 hr', parseDuration('1 hr'), 60);
+eq('read back 45 mins', parseDuration('45 mins'), 45);
+eq('not a duration', parseDuration('Sunday night diff'), null);
 eq('date 11/04/2026', parseDate('11/04/2026', 2026), '2026-11-04');
 eq('date Nov 4', parseDate('Nov 4', 2026), '2026-11-04');
 eq('date 4-Nov', parseDate('4-Nov', 2026), '2026-11-04');
@@ -187,6 +198,65 @@ writeFileSync('.check/signed.pdf', signed);
 // its alpha, so each signature adds exactly one /SMask.
 const masks = (bytes: Uint8Array) => (Buffer.from(bytes).toString('latin1').match(/\/SMask\s/g) ?? []).length;
 eq('both signatures embedded, transparent', masks(signed) - masks(sample), 2);
+
+// ---------------------------------------------------------------- a filled form, read back
+// The shape of a real November 16–26 form: seven weekday days and a late
+// Saturday someone ticked. Filed as 14 hrs and 19 mins; by the rules the
+// Saturday is not claimed, which makes it 13 hrs and 4 mins.
+const FILED: Array<[string, string]> = [
+  ['2026-11-16', '18:49'], ['2026-11-17', '19:40'], ['2026-11-18', '18:37'], ['2026-11-19', '19:41'],
+  ['2026-11-20', '20:36'], ['2026-11-21', '13:45'], ['2026-11-24', '19:35'], ['2026-11-26', '18:36'],
+];
+const filedDays = evaluateAll(
+  FILED.map(([date, out]) => ({ ...day(date, out), include: true })),
+  DEFAULT_SETTINGS,
+);
+const filedProfile = { ...profile, superior: 'Maria L. Santos' };
+const filedPdf = await fillOtForm(
+  template,
+  buildFormData(filedProfile, { from: '2026-11-16', to: '2026-11-26' }, '2026-12-10', filedDays, totalsOf(filedDays)),
+);
+const form = readFilledForm(await pagesOf(filedPdf));
+eq('form: details back', form.profile, {
+  name: filedProfile.name, position: filedProfile.position, department: filedProfile.department,
+  reason: filedProfile.reason, superior: filedProfile.superior,
+});
+eq('form: period and date filed', [form.period, form.dateFiled], [{ from: '2026-11-16', to: '2026-11-26' }, '2026-12-10']);
+eq('form: rows', form.rows.map((r) => [r.date.slice(8), formatTime12(r.start), formatTime12(r.end)]), [
+  ['16', '5:30 PM', '6:49 PM'], ['17', '5:30 PM', '7:40 PM'], ['18', '5:30 PM', '6:37 PM'], ['19', '5:30 PM', '7:41 PM'],
+  ['20', '5:30 PM', '8:36 PM'], ['21', '12:30 PM', '1:45 PM'], ['24', '5:30 PM', '7:35 PM'], ['26', '5:30 PM', '6:36 PM'],
+]);
+eq('form: total as filed', formatDuration(form.hours.total ?? 0), '14 hrs and 19 mins');
+const refiled = compareWithForm(recordsFromForm(form.rows, DEFAULT_SETTINGS), form, DEFAULT_SETTINGS);
+eq('form: late Saturday comes back unticked', refiled.unticked.map((d) => [d.record.date, d.status]), [['2026-11-21', 'saturday']]);
+eq('form: total by the rules', formatDuration(refiled.total), '13 hrs and 4 mins');
+eq('form: lines match with every day ticked', refiled.linesMatch, true);
+
+// Windows that are not "after the shift" stay as the form printed them.
+const examplePdf = await fillOtForm(
+  template,
+  buildFormData(profile, { from: '2026-08-16', to: '2026-08-31' }, '2026-09-01', example, totalsOf(example)),
+);
+const exampleForm = readFilledForm(await pagesOf(examplePdf));
+const exampleBack = compareWithForm(recordsFromForm(exampleForm.rows, DEFAULT_SETTINGS), exampleForm, DEFAULT_SETTINGS);
+eq('example form read back', [exampleBack.unticked.length, formatDuration(exampleBack.total)], [0, '31 hrs and 3 mins']);
+
+eq('continuation page read back', readFilledForm(await pagesOf(continued)).rows.length, 12);
+eq('no text, no rows', readFilledForm([[]]).rows.length, 0);
+
+/** The text of a PDF the way the browser reads it (lib/pdfText.ts). */
+async function pagesOf(bytes: Uint8Array): Promise<PlacedText[][]> {
+  const task = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 });
+  const doc = await task.promise;
+  const pages: PlacedText[][] = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    pages.push(content.items.flatMap((item) => ('str' in item ? [placeText(item, page.view[3])] : [])));
+  }
+  await task.destroy();
+  return pages;
+}
 
 /** A minimal RGBA PNG: `ink(x, y)` decides which pixels carry `rgb`; the rest are transparent. */
 function pngOf(w: number, h: number, ink: (x: number, y: number) => boolean, rgb: [number, number, number]): Uint8Array {

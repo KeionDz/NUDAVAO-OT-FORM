@@ -54,6 +54,13 @@ export function formatDuration(minutes: number): string {
   return `${hrs} and ${mins}`;
 }
 
+/** "12 hrs and 47 mins" → 767, reading back what formatDuration wrote. Null when it is not one. */
+export function parseDuration(text: string): number | null {
+  const m = text.trim().match(/^(?:(\d+)\s*hrs?)?\s*(?:and\s*)?(?:(\d+)\s*mins?)?$/i);
+  if (!m || (m[1] === undefined && m[2] === undefined)) return null;
+  return Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0);
+}
+
 /** Short "1h 07m" for dense table cells. */
 export function formatDurationShort(minutes: number): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
